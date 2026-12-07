@@ -10,7 +10,7 @@
       inherit (lib.generators) mkLuaInline;
     in
     {
-      imports = [ inputs.nvf.homeManagerModules.default ];
+      imports = [ inputs.nvf.homeModules.default ];
 
       options = {
         neovim.enable = lib.mkEnableOption "enables neovim";
