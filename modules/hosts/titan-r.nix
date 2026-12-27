@@ -49,7 +49,6 @@ in
           };
 
           nixpkgs.config.allowUnfree = true;
-          nixpkgs.overlays = [ config.flake.overlays.hadolint ];
           environment.systemPackages = [
             pkgs.perf
           ]

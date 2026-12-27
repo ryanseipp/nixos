@@ -24,7 +24,6 @@ in
           hostPlatform = "aarch64-darwin";
           config.allowUnfree = true;
           overlays = [
-            config.flake.overlays.hadolint
             (_final: prev: {
               direnv = prev.direnv.overrideAttrs (_: {
                 doCheck = false;

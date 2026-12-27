@@ -8,6 +8,20 @@
     }:
     let
       inherit (lib.generators) mkLuaInline;
+
+      # leptosfmt and rustywind only make sense where Leptos' view! macro is in
+      # use; gate them on the workspace lockfile so other Rust projects get
+      # plain rustfmt.
+      inLeptosProject = mkLuaInline ''
+        function(_, ctx)
+          local root = vim.fs.root(ctx.buf, "Cargo.lock")
+          if not root then return false end
+          for line in io.lines(vim.fs.joinpath(root, "Cargo.lock")) do
+            if line == 'name = "leptos"' then return true end
+          end
+          return false
+        end
+      '';
     in
     {
       imports = [ inputs.nvf.homeModules.default ];
@@ -59,7 +73,8 @@
               equalalways = true;
               splitright = true;
               splitbelow = true;
-              updatetime = 1000;
+              # Also the CursorHold delay before current-line diagnostics expand.
+              updatetime = 250;
               scrolloff = 10;
               autoindent = true;
               cindent = true;
@@ -84,8 +99,26 @@
 
             luaConfigPost = ''
               vim.opt.shada = { "!", "'1000", "<50", "s10", "h" }
-              vim.opt.formatoptions = vim.opt.formatoptions - "a" - "t" + "c" + "q" - "o" + "r" + "n" + "j" - "2"
+              vim.opt.formatoptions:remove({ "a", "t", "o", "2" })
+              vim.opt.formatoptions:append({ "c", "q", "r", "n", "j" })
             '';
+
+            autocmds = [
+              {
+                # Repos here use nixfmt's default of 2, and nvf's nixfmt preset
+                # formats to the buffer's shiftwidth.
+                event = [ "FileType" ];
+                pattern = [ "nix" ];
+                desc = "Two-space indentation for Nix";
+                callback = mkLuaInline ''
+                  function()
+                    vim.bo.shiftwidth = 2
+                    vim.bo.tabstop = 2
+                    vim.bo.softtabstop = 2
+                  end
+                '';
+              }
+            ];
 
             keymaps = [
               {
@@ -93,6 +126,21 @@
                 key = "<leader>p";
                 action = "\"_dp";
                 desc = "Paste without yanking";
+              }
+
+              # Neovim clears multicursors on <C-l>, which is window navigation
+              # here, so do it on <Esc> along with the search highlight.
+              {
+                mode = "n";
+                key = "<Esc>";
+                lua = true;
+                action = ''
+                  function()
+                    vim.cmd.nohlsearch()
+                    vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace("nvim.multicursor"), 0, -1)
+                  end
+                '';
+                desc = "Clear multicursors and search highlight";
               }
 
               # Window navigation
@@ -423,7 +471,7 @@
               }
               {
                 mode = "n";
-                key = "<leader>rrs";
+                key = "<leader>rR";
                 lua = true;
                 action = "function() vim.cmd.RustLsp('runnables') end";
                 desc = "[Rust] Runnables";
@@ -437,7 +485,7 @@
               }
               {
                 mode = "n";
-                key = "<leader>rds";
+                key = "<leader>rD";
                 lua = true;
                 action = "function() vim.cmd.RustLsp('debuggables') end";
                 desc = "[Rust] Debuggables";
@@ -609,7 +657,10 @@
               enableExtraDiagnostics = true;
 
               # First-class language modules
-              nix.enable = true;
+              nix = {
+                enable = true;
+                format.type = [ "nixfmt" ];
+              };
               rust = {
                 enable = true;
                 # rustaceanvim owns rust-analyzer and the debug adapter; nvf
@@ -625,15 +676,25 @@
                 extensions.crates-nvim.enable = true;
                 extensions.rustaceanvim = {
                   enable = true;
-                  # Any `server` definition replaces nvf's default wholesale,
-                  # so restate cmd here.
                   setupOpts.server = {
-                    cmd = [ (lib.getExe pkgs.rust-analyzer) ];
+                    # Prefer the rust-analyzer from the project's dev shell,
+                    # whose PATH entries point straight into the store. Anything
+                    # else on PATH is the profile's copy, whose wrapper forces
+                    # nixpkgs' std sources; the unwrapped fallback finds them
+                    # through the project's rustc instead.
+                    cmd = mkLuaInline ''
+                      function()
+                        local ra = vim.fn.exepath("rust-analyzer")
+                        if not vim.startswith(ra, "/nix/store/") then
+                          ra = "${lib.getExe' pkgs.rust-analyzer-unwrapped "rust-analyzer"}"
+                        end
+                        return { ra }
+                      end
+                    '';
                     default_settings."rust-analyzer" = {
-                      cargo = {
-                        buildScripts.enable = true;
-                        features = "all";
-                      };
+                      # Separate target dir, so analysis and `cargo` in a
+                      # terminal don't wait on each other's build lock.
+                      cargo.targetDir = true;
                       checkOnSave = true;
                     };
                   };
@@ -692,11 +753,26 @@
                 enable = true;
                 format.type = [ "biome" ];
               };
-              json.enable = true;
+              json = {
+                enable = true;
+                format.type = [ "prettier" ];
+              };
               # astro.enable = true;
               zig.enable = true;
               clang.enable = true;
-              markdown.enable = true;
+              markdown = {
+                enable = true;
+                format.type = [ "prettier" ];
+              };
+            };
+
+            diagnostics.enable = true;
+            diagnostics.config = {
+              severity_sort = true;
+              signs = true;
+              # One-line summaries everywhere, the full message under the cursor.
+              virtual_text.current_line = false;
+              virtual_lines.current_line = true;
             };
 
             diagnostics.nvim-lint = {
@@ -721,7 +797,9 @@
                 # sync pass that honours the <leader>ltf toggle.
                 format_on_save = mkLuaInline ''
                   function()
-                    if not vim.g.formatsave or vim.b.disableFormatSave then return end
+                    local enabled = vim.b.nvf_format_save
+                    if enabled == nil then enabled = vim.g.nvf_format_save end
+                    if not enabled then return end
                     return { lsp_format = "fallback", timeout_ms = 1000 }
                   end
                 '';
@@ -742,8 +820,16 @@
                     "-i"
                     "4"
                   ];
-                  leptosfmt.command = lib.getExe pkgs.leptosfmt;
-                  rustywind.command = lib.getExe pkgs.rustywind;
+                  # Used when neither Cargo.toml nor rustfmt.toml sets one.
+                  rustfmt.options.default_edition = "2024";
+                  leptosfmt = {
+                    command = lib.getExe pkgs.leptosfmt;
+                    condition = inLeptosProject;
+                  };
+                  rustywind = {
+                    command = lib.getExe pkgs.rustywind;
+                    condition = inLeptosProject;
+                  };
                 };
               };
             };
