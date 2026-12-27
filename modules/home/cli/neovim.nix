@@ -52,9 +52,21 @@
 
             theme = {
               enable = true;
-              name = "catppuccin";
-              style = "mocha";
-              transparent = true;
+              default = "catppuccin";
+              themes.catppuccin = {
+                enable = true;
+                setupOpts = {
+                  style = "mocha";
+                  transparent = true;
+                };
+              };
+              # None are implied; list the ones for plugins enabled below.
+              catppuccin.integrations = {
+                fidget.enable = true;
+                gitsigns.enable = true;
+                treesitter_context.enable = true;
+                which_key.enable = true;
+              };
             };
 
             globals = {

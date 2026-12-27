@@ -21,7 +21,7 @@
 
         fonts.packages = with pkgs; [
           inter
-          iosevka
+          iosevka-bin
           nerd-fonts.iosevka
           nerd-fonts.iosevka-term
           nerd-fonts.caskaydia-mono

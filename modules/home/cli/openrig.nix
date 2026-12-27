@@ -19,16 +19,16 @@
       # `npm install --package-lock-only` in the unpacked tarball on bumps).
       openrig = pkgs.buildNpmPackage rec {
         pname = "openrig";
-        version = "0.7.1";
+        version = "0.8.5";
         src = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@openrig/cli/-/cli-${version}.tgz";
-          hash = "sha256-wWN7viJFDzYYkCK7/N4jKItTdRlU+09rzgSWJ8uzdA8=";
+          hash = "sha256-DHnnIXoM6Wipd0JGa4o/4iCL6K3Kjv3OAKvtK0aXSTk=";
         };
         sourceRoot = "package";
         postPatch = ''
           cp ${./_openrig/package-lock.json} package-lock.json
         '';
-        npmDepsHash = "sha256-uvxw1vOoF52FHc/2boOxLgzKPWDjQTmWFTHP0J7abyc=";
+        npmDepsHash = "sha256-5KHsLO8ZwSTokDyjPMJzpXBdobAy58B8jgA1JeY8V1s=";
         inherit nodejs;
         # better-sqlite3 ships N-API prebuilds; nothing to compile.
         dontNpmBuild = true;
