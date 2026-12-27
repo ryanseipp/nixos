@@ -99,6 +99,13 @@ in
         home-manager.enable = true;
 
         zsh.initContent = ''
+          # mosh sessions lack XDG_RUNTIME_DIR, so home-manager's ssh-agent hook
+          # sets a bogus socket path and herdr then hands its panes a dangling
+          # one. Fall back to the local agent whenever the socket isn't real.
+          if [[ ! -S "$SSH_AUTH_SOCK" ]]; then
+            export SSH_AUTH_SOCK="''${XDG_RUNTIME_DIR:-/run/user/$UID}/ssh-agent"
+          fi
+
           analyze_dump () {
             dump=$1
             info=$(coredumpctl info "$dump")
